@@ -1,0 +1,293 @@
+{
+  "name": "My workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "id": "c8637c73-d8de-45ef-b74f-df3acdf40939",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "url": "https://therecord.media/feed/",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [
+        224,
+        176
+      ],
+      "id": "eb0dd607-c163-4da8-9d8f-ae79228dc064",
+      "name": "RSS Read1"
+    },
+    {
+      "parameters": {
+        "url": "https://techcrunch.com/category/artificial-intelligence/feed/",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [
+        224,
+        352
+      ],
+      "id": "2968b019-fe26-4a43-818c-18a4faad3f3c",
+      "name": "RSS Read2"
+    },
+    {
+      "parameters": {
+        "url": "https://gothamist.com/feed/",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [
+        224,
+        528
+      ],
+      "id": "32fb2ff4-9b6b-4a6e-b525-2946feedb95e",
+      "name": "RSS Read3"
+    },
+    {
+      "parameters": {
+        "url": "https://feeds.bbci.co.uk/news/world/rss.xml",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [
+        224,
+        720
+      ],
+      "id": "d9300908-9c0c-461b-87ed-1ae357640b4d",
+      "name": "RSS Read4"
+    },
+    {
+      "parameters": {
+        "url": "https://www.thehindu.com/news/cities/feeder/default.rss",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [
+        208,
+        928
+      ],
+      "id": "a6edc8b8-efb0-45a3-acf0-c5d7407b4a71",
+      "name": "RSS Read5"
+    },
+    {
+      "parameters": {
+        "numberInputs": 6
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        656,
+        16
+      ],
+      "id": "bce648c1-98d6-4bfe-9e44-1dd2d7fd0365",
+      "name": "Merge"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Gemini API Configuration\nconst GEMINI_API_KEY = 'YOUR_GEMINI_API_KEY'; // Replace with your actual API key\nconst GEMINI_API_URL = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-pro:generateContent';\nconst MIN_SCORE = 7; // Only show articles with score >= 7\nconst MAX_ARTICLES = 15; // Limit to top 15 high-priority articles\n\n// Function to score article importance using Gemini\nasync function scoreArticle(title, description) {\n  try {\n    const prompt = `Score this news article's importance for a tech management student interested in cybersecurity, AI, and global business on a scale of 1-10. Only respond with a number.\\n\\nTitle: ${title}\\nDescription: ${description || 'No description'}`;\n    \n    const response = await fetch(`${GEMINI_API_URL}?key=${GEMINI_API_KEY}`, {\n      method: 'POST',\n      headers: { 'Content-Type': 'application/json' },\n      body: JSON.stringify({\n        contents: [{ parts: [{ text: prompt }] }]\n      })\n    });\n    \n    const data = await response.json();\n    const scoreText = data.candidates[0].content.parts[0].text;\n    const score = parseInt(scoreText.match(/\\d+/)[0]);\n    return Math.min(10, Math.max(1, score));\n  } catch (error) {\n    console.log('Gemini API error:', error);\n    return 5; // Default score if API fails\n  }\n}\n\n// Process all articles\nconst articles = [];\nfor (const item of $input.all()) {\n  const title = item.json.title || 'No title';\n  const description = item.json.description || item.json.content || item.json.contentSnippet || '';\n  const link = item.json.link || '#';\n  \n  // Score the article using Gemini API\n  const score = await scoreArticle(title, description.substring(0, 500));\n  \n  // Only include high-priority articles\n  if (score >= MIN_SCORE) {\n    articles.push({\n      title,\n      description,\n      link,\n      score\n    });\n  }\n}\n\n// Sort articles by score (highest first)\narticles.sort((a, b) => b.score - a.score);\n\n// Limit to top articles\nconst topArticles = articles.slice(0, MAX_ARTICLES);\n\n// Generate HTML email\nlet html = `<h2 style=\"font-family: Arial; color: #333;\">☕ Your Daily Intelligence Brief</h2>`;\nhtml += `<p style=\"font-family: Arial; color: #666; font-size: 14px;\">Top ${topArticles.length} high-priority stories (Score ${MIN_SCORE}+/10)</p>`;\nhtml += `<hr style=\"border: none; border-top: 2px solid #eee; margin: 20px 0;\">`;\n\nfor (const article of topArticles) {\n  const color = article.score >= 9 ? '#d9534f' : article.score >= 8 ? '#f0ad4e' : '#5cb85c';\n  const priority = article.score >= 9 ? '🔴 CRITICAL' : article.score >= 8 ? '🟡 IMPORTANT' : '🟢 HIGH';\n  \n  html += `\n    <div style=\"border-left: 5px solid ${color}; padding: 15px; margin-bottom: 25px; font-family: Arial; background-color: #f9f9f9;\">\n      <div style=\"font-size: 11px; color: ${color}; font-weight: bold; margin-bottom: 8px; text-transform: uppercase;\">${priority} | Score: ${article.score}/10</div>\n      <h3 style=\"margin: 0 0 10px 0; font-size: 18px;\"><a href=\"${article.link}\" style=\"color: #222; text-decoration: none;\">${article.title}</a></h3>\n      <p style=\"color: #555; font-size: 14px; line-height: 1.6; margin: 0;\">${article.description || 'No description available.'}</p>\n      <div style=\"margin-top: 10px;\"><a href=\"${article.link}\" style=\"color: ${color}; text-decoration: none; font-size: 12px; font-weight: bold;\">Read Full Article →</a></div>\n    </div>\n  `;\n}\n\nhtml += `<hr style=\"border: none; border-top: 2px solid #eee; margin: 20px 0;\">`;\nhtml += `<p style=\"font-family: Arial; color: #999; font-size: 12px; text-align: center;\">Powered by Gemini AI | Daily at 8:00 AM EST</p>`;\n\nreturn { html };"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1520,
+        16
+      ],
+      "id": "096b7c7f-d8ac-4460-9024-b1b4ddb22bed",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "sendTo": "your-email@example.com",
+        "subject": "=Intelligence Report: {{ $now.format('MMMM DD, YYYY') }}",
+        "message": "={{ $input.first().json.html }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1744,
+        32
+      ],
+      "id": "55825661-279f-4bc2-84b7-ed39b4259a8d",
+      "name": "Send a message",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://foreignaffairs.com/rss.xml",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [
+        208,
+        0
+      ],
+      "id": "75c92055-ea03-4b9c-a007-9be552813083",
+      "name": "RSS Read"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "RSS Read1",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "RSS Read2",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "RSS Read3",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "RSS Read4",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "RSS Read5",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "RSS Read",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RSS Read1": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "RSS Read2": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "RSS Read3": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 3
+          }
+        ]
+      ]
+    },
+    "RSS Read4": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 4
+          }
+        ]
+      ]
+    },
+    "RSS Read5": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 5
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RSS Read": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "tags": []
+}
